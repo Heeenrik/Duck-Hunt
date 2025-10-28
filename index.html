@@ -1,1 +1,253 @@
+<!doctype html>
+<html lang="de">
 
+
+
+<head>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="styles.css">
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ufos ballern</title>
+</head>
+
+
+
+
+<body>
+  <div id="score">Score: 0</div>
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="move">
+    <img src="cross.png" alt="Fadenkreuz">
+  </div>
+
+  <div id="front">
+    <img src="gras.png">
+  </div>
+
+  <div id="back">
+    <img src="bg.png">
+  </div>
+
+  <div id="wolken">
+    <img src="wolken.png">
+  </div>
+
+  <div id="laser"></div>
+  <div id="laserContainer">
+    <div id="laserGlow"></div>
+  </div>
+  
+
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;  // Kein Glätten für Pixel Art
+
+function resize() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  canvas.width = w;
+  canvas.height = h;
+  // CSS Größe exakt auf Pixelgröße setzen — wichtig!
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+}
+resize();
+window.addEventListener('resize', resize);
+
+let score = 0;
+const scoreEl = document.getElementById('score');
+
+// === Sprite Sheet ===
+// Passe Pfad & Größe an dein Sprite Sheet an
+const duckImg = new Image();
+duckImg.src = 'spritesCOMB.png'; // Dein vertikal angeordnetes Sprite Sheet
+
+class Duck {
+  constructor() {
+    this.x = canvas.width * 0.2 + Math.random() * canvas.width * 0.6;
+    this.y = canvas.height - 50;
+    this.vx = (Math.random() < 0.5 ? -1 : 1) * Math.random() * 2;
+    this.vy = -1 - Math.random();
+    this.state = 'alive';
+
+    // Animationseigenschaften (vertikales Sprite Sheet)
+    this.frame = 0;
+    this.frameCount = 30;          // Anzahl Frames in deinem Sprite Sheet (hier Beispiel: 4)
+    this.frameWidth = 200;        // Breite eines Frames in Pixel
+    this.frameHeight = 300;        // Höhe eines Frames in Pixel
+    this.frameDelay = 2;          // Frames pro Animationsschritt (langsamer animieren)
+    this.frameTimer = 0;
+  }
+
+  update() {
+    if (this.state === 'alive') {
+      this.x += this.vx;
+      this.y += this.vy;
+
+      if (Math.random() < 0.003) {
+        this.vx *= -1;
+      }
+      if (this.x < 50 || this.x > canvas.width - 50) {
+        this.vx *= -1;
+      }
+      if (this.y < -50 || this.x < -100 || this.x > canvas.width + 100) {
+        removeDuck(this);
+      }
+
+      // Animation updaten
+      this.frameTimer++;
+      if (this.frameTimer >= this.frameDelay) {
+        this.frame = (this.frame + 1) % this.frameCount;
+        this.frameTimer = 0;
+      }
+
+    } else if (this.state === 'falling') {
+      // Optional: Ente fallen lassen, oder direkt entfernen
+      removeDuck(this);
+    }
+  }
+
+  draw() {
+    // Skalierung je nach y-Position (unten groß, oben kleiner)
+    const scale = 0.1 + (this.y / canvas.height) * 1;
+    const w = this.frameWidth * scale;
+    const h = this.frameHeight * scale;
+
+    ctx.drawImage(
+      duckImg,
+      0, this.frame * this.frameHeight,  // Quelle im Sprite Sheet: vertikale Frames
+      this.frameWidth, this.frameHeight,
+      Math.round(this.x - w / 2), Math.round(this.y - h / 2),
+      Math.round(w), Math.round(h)
+    );
+  }
+
+  hitTest(px, py) {
+    return px > this.x - 100 && px < this.x + 100 &&
+           py > this.y - 100 && py < this.y + 100;
+  }
+
+  shoot() {
+    if (this.state === 'alive') this.state = 'falling';
+  }
+}
+
+// Spiel-Logik
+const ducks = [];
+function spawnDuck() {
+  ducks.push(new Duck());
+}
+setInterval(() => {
+  if (ducks.length < 3) spawnDuck();
+}, 4000);
+
+function removeDuck(d) {
+  const i = ducks.indexOf(d);
+  if (i >= 0) ducks.splice(i, 1);
+}
+
+// Klick-Erkennung
+canvas.addEventListener('pointerdown', e => {
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+
+  for (let i = ducks.length - 1; i >= 0; i--) {
+    if (ducks[i].hitTest(x, y) && ducks[i].state === 'alive') {
+      ducks[i].shoot();
+      score += 100;
+      scoreEl.textContent = 'Score: ' + score;
+      break;
+    }
+  }
+});
+
+// Hauptschleife
+function loop() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  for (const d of ducks) {
+    d.update();
+    d.draw();
+  }
+
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// Fadenkreuz folgt Maus
+const move = document.getElementById("move");
+document.body.onpointermove = event => {
+  const { clientX, clientY } = event;
+  move.animate({
+    left: `${clientX}px`,
+    top: `${clientY}px`
+  }, { duration: 100, fill: "forwards" });
+};
+
+
+const laserEl = document.getElementById('laser');
+const laserElG = document.getElementById('laserGlow');
+
+function shootLaser(fromX, fromY, toX, toY) {
+  const dx = toX - fromX;
+  const dy = toY - fromY;
+  const length = Math.sqrt(dx*dx + dy*dy);
+  const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+
+  laserEl.style.width = length + 'px';    // Länge des Lasers
+  laserEl.style.height = '10px';           // Höhe (spitze)
+  laserEl.style.left = fromX + 'px';
+  laserEl.style.top = fromY + 'px';
+  laserEl.style.transform = `rotate(${angle}deg)`;
+  laserEl.style.display = 'block';
+
+  setTimeout(() => {
+    laserEl.style.display = 'none';
+  }, 100);
+}
+
+function shootLaserGlow(fromX, fromY, toX, toY) {
+  const dx = toX - fromX;
+  const dy = toY - fromY;
+  const length = Math.sqrt(dx*dx + dy*dy);
+  const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+
+  laserElG.style.width = length + 'px';    // Länge des Lasers
+  laserElG.style.height = '10px';           // Höhe (spitze)
+  laserElG.style.left = fromX + 'px';
+  laserElG.style.top = fromY + 'px';
+  laserElG.style.transform = `rotate(${angle}deg)`;
+  laserElG.style.display = 'block';
+
+  setTimeout(() => {
+    laserElG.style.display = 'none';
+  }, 100);
+}
+
+
+canvas.addEventListener('pointerdown', e => {
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX;
+  const y = e.clientY;
+
+  // z.B. von untere Mitte (viewport) zum Cursor
+  const fromX = window.innerWidth / 2;
+  const fromY = window.innerHeight;
+
+  shootLaser(fromX, fromY, x, y);
+  shootLaserGlow(fromX, fromY, x, y);
+
+});
+
+
+
+
+</script>
+</body>
+</html>
